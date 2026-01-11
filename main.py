@@ -67,26 +67,100 @@ async def analyze_page(request: ScrapeRequest):
     common fields like title, price, stock status, descriptions, etc.
     """
     
+    import time
+    from scraper.scraper import WebScraper
+    from utils.cache import cache_manager
+    
     start_time = time.time()
+    url_str = str(request.url)
     
     try:
-        logger.info(f"Starting scrape for URL: {request.url}")
+        logger.info(f"Starting scrape for URL: {url_str}")
         
-        # TODO: Implement scraping logic
-        # This is a placeholder response
-        raise HTTPException(
-            status_code=501,
-            detail="Scraping logic not yet implemented"
+        # Check cache first (unless force_refresh is True)
+        cached_result = None
+        if not request.force_refresh:
+            cached_result = await cache_manager.get(
+                url_str,
+                request.strategy.value,
+                request.custom_fields
+            )
+        
+        if cached_result:
+            logger.info("Returning cached result")
+            return ScrapeResponse(**cached_result)
+        
+        # Perform fresh scrape
+        async with WebScraper() as scraper:
+            extracted_fields = await scraper.scrape_with_retry(
+                url_str,
+                request.strategy,
+                request.custom_fields
+            )
+        
+        # Calculate extraction time
+        extraction_time_ms = int((time.time() - start_time) * 1000)
+        
+        # Prepare response
+        response_data = {
+            "url": url_str,
+            "title": extracted_fields.get("title").value if "title" in extracted_fields else None,
+            "extracted_data": {
+                name: field.dict() for name, field in extracted_fields.items()
+            },
+            "metadata": {
+                "strategy_used": request.strategy.value,
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
+                "total_fields": len(extracted_fields)
+            },
+            "cached": False,
+            "extraction_time_ms": extraction_time_ms
+        }
+        
+        # Cache the result
+        await cache_manager.set(
+            url_str,
+            request.strategy.value,
+            response_data,
+            request.custom_fields
         )
         
-    except HTTPException:
-        raise
+        logger.info(f"Scraping completed in {extraction_time_ms}ms")
+        
+        return ScrapeResponse(**response_data)
+        
     except Exception as e:
-        logger.error(f"Error scraping {request.url}: {str(e)}")
+        logger.error(f"Error scraping {url_str}: {str(e)}")
         raise HTTPException(
             status_code=500,
             detail=f"Scraping failed: {str(e)}"
         )
+
+
+@app.on_event("startup")
+async def startup_event():
+    """Initialize services on startup"""
+    from utils.cache import cache_manager
+    
+    logger.info("Starting up Dynamic Web Scraper API...")
+    
+    # Connect to Redis
+    await cache_manager.connect()
+    
+    logger.info("API ready to serve requests")
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    """Clean up on shutdown"""
+    from utils.cache import cache_manager
+    
+    logger.info("Shutting down...")
+    
+    # Close Redis connection
+    await cache_manager.close()
+    
+    logger.info("Shutdown complete")
 
 
 if __name__ == "__main__":
