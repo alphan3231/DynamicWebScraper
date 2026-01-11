@@ -25,6 +25,10 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+# Request logging middleware
+from middleware.logging import log_requests
+app.middleware("http")(log_requests)
+
 settings = get_settings()
 
 
