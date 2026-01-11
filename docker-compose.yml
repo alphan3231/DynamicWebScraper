@@ -1,0 +1,45 @@
+version: '3.8'
+
+services:
+  # Web scraper API
+  api:
+    build: .
+    container_name: scraper-api
+    ports:
+      - "8000:8000"
+    environment:
+      - GEMINI_API_KEY=${GEMINI_API_KEY}
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+      - REDIS_DB=0
+      - APP_HOST=0.0.0.0
+      - APP_PORT=8000
+      - DEBUG=false
+      - SCRAPING_TIMEOUT=30000
+      - MAX_RETRIES=3
+      - CACHE_TTL=3600
+      - ENABLE_CACHE=true
+    depends_on:
+      - redis
+    restart: unless-stopped
+    networks:
+      - scraper-network
+
+  # Redis cache
+  redis:
+    image: redis:7-alpine
+    container_name: scraper-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    restart: unless-stopped
+    networks:
+      - scraper-network
+
+networks:
+  scraper-network:
+    driver: bridge
+
+volumes:
+  redis-data:
