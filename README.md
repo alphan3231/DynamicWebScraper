@@ -105,6 +105,24 @@ curl -X POST http://localhost:8000/analyze \
   }'
 ```
 
+### Using Development Script
+
+For easier development workflow:
+
+```bash
+# Install dependencies
+python scripts/dev.py install
+
+# Run development server
+python scripts/dev.py dev
+
+# Run tests
+python scripts/dev.py test
+
+# See all commands
+python scripts/dev.py help
+```
+
 ## 📖 API Documentation
 
 Once running, visit:
